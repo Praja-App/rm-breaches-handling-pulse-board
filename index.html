@@ -963,7 +963,7 @@ async function boot() {
   let first = null; try { first = await fetchData(); } catch (e) { first = null; }
   if (first) apply(first.d, first.stamp); else apply(JSON.parse($('sample').textContent));
   setInterval(tickFresh, 30000);
-  setInterval(async () => { try { const n = await fetchData(); if (n) { apply(n.d, n.stamp); toast('New data loaded'); } } catch (e) { /* keep showing last data */ } }, 60000);
+  setInterval(async () => { try { const n = await fetchData(); if (n) { apply(n.d, n.stamp); toast('New data loaded'); } } catch (e) { /* keep showing last data */ } }, 30000);
 }
 boot();
 })();
