@@ -816,7 +816,13 @@ async function askPass(enc) {
 }
 let pw = null, stamp = null;
 async function fetchData() {
-  const r = await fetch('data/latest.enc.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('no enc');
+  const o = await fetch('data/latest.json?t=' + Date.now(), { cache: 'no-store' }).catch(() => null);
+  if (o && o.ok) {
+    const d = await o.json(); const st = d.meta ? d.meta.date + ' ' + d.meta.run + ' ' + d.meta.updated : null;
+    if (st && st === stamp) return null;
+    return { d, stamp: st };
+  }
+  const r = await fetch('data/latest.enc.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('no data');
   const enc = await r.json(); if (enc.stamp && enc.stamp === stamp) return null;
   if (pw) { try { return { d: await decrypt(enc, pw), stamp: enc.stamp }; } catch (e) { pw = null; try { localStorage.removeItem('rmpulse-pw'); } catch (x) { /* ignore */ } } }
   const { d, p } = await askPass(enc); pw = p; return { d, stamp: enc.stamp };
