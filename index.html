@@ -350,7 +350,7 @@ const TEAM_NAMES = {"syam": "Prakruthi (Syam)", "venkatesh": "Garuda (Venkatesh)
 function teamLabel(a) { const k = String(a || '').toLowerCase(); const hit = Object.keys(TEAM_NAMES).find((n) => k.includes(n)); return hit ? TEAM_NAMES[hit] : a; }
 function initLogo() {}
 let RAW = null, DATA = null, TEAMS = [];
-const ui = { states: new Set(), teams: new Set(), qs: [], sel: [], mode: 'day', date: null, week: null, vcal: null, asmOpen: new Set(), mgrOpen: new Set(), dates: new Set(), cmpOpen: new Set(), status: 'All', q: '', sort: 'risk', open: new Set(), all: false };
+const ui = { states: new Set(), teams: new Set(), qs: [], sel: [], cmpMode: 'day', weeks: new Set(), mode: 'day', date: null, week: null, vcal: null, asmOpen: new Set(), mgrOpen: new Set(), dates: new Set(), cmpOpen: new Set(), status: 'All', q: '', sort: 'risk', open: new Set(), all: false };
 
 function build(d) {
   return d.teams.map((t) => {
@@ -604,8 +604,37 @@ function dayStats(teams) {
   return { n: rms.length, avg: mean(rms.map((r) => r.hours)), c, cb: rms.reduce((s, r) => s + r.cb, 0), nc: rms.reduce((s, r) => s + r.nc, 0), K: mean(teams.map((t) => t.K)) || 1 };
 }
 const MN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WSNAP = {};
+const weekLab = (m) => 'Week ' + dm(m) + ' to ' + dm(addDays(m, 5));
+function snapOf(k) {
+  if (ui.cmpMode !== 'week') return SNAP[k] || null;
+  const a = weekAgg(k); if (!a) return null;
+  const key = k + '|' + a.days.join(',') + '|' + RAW.meta.updated;
+  if (!WSNAP[k] || WSNAP[k].key !== key) WSNAP[k] = { key, run: a.days.length + (a.days.length > 1 ? ' days' : ' day'), teams: build({ teams: a.teams }) };
+  return WSNAP[k];
+}
+const cmpLab = (k) => (ui.cmpMode === 'week' ? weekLab(k) : lab(k));
+const cmpSel = () => [...(ui.cmpMode === 'week' ? ui.weeks : ui.dates)].sort();
+function renderWeekPick(box) {
+  const mons = [...new Set(allDates().map((d) => mondayOf(d)))].sort().reverse();
+  const wrap = h('div', 'flex flex-wrap items-start gap-5'), list = h('div', 'w-72 max-h-72 overflow-y-auto rounded-2xl border border-slate-900/10 bg-white p-2 shadow-sm');
+  mons.forEach((m) => {
+    const on = ui.weeks.has(m), b = h('button', 'mb-1 flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-sm transition ' + (on ? 'bg-indigo-600 font-semibold text-white' : 'bg-indigo-50 font-medium text-indigo-800 hover:bg-indigo-100'), weekLab(m));
+    b.type = 'button'; b.setAttribute('aria-pressed', on); b.onclick = () => { on ? ui.weeks.delete(m) : ui.weeks.add(m); renderCompare(visible()); }; list.appendChild(b);
+  });
+  list.appendChild(h('p', 'mt-1 px-1 text-[11px] text-slate-400', 'Weeks run Monday to Saturday. A week with a part-day today leaves today out.'));
+  const side = h('div', 'min-w-[12rem] space-y-2'); side.appendChild(h('div', 'text-xs font-semibold uppercase tracking-wider text-slate-500', 'Selected (' + ui.weeks.size + ')'));
+  const chips = h('div', 'flex flex-wrap gap-1.5'); [...ui.weeks].sort().forEach((k) => { const c = h('button', 'rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white', weekLab(k) + ' ✕'); c.type = 'button'; c.onclick = () => { ui.weeks.delete(k); renderCompare(visible()); }; chips.appendChild(c); });
+  if (!ui.weeks.size) chips.appendChild(h('span', 'text-sm text-slate-400', 'None yet')); side.appendChild(chips);
+  if (ui.weeks.size) { const cl = h('button', 'text-xs font-medium text-slate-500 underline', 'Clear all'); cl.type = 'button'; cl.onclick = () => { ui.weeks.clear(); renderCompare(visible()); }; side.appendChild(cl); }
+  wrap.append(list, side); box.appendChild(wrap);
+}
 function renderCal() {
   const box = $('cmpDates'); box.textContent = '';
+  const tg = h('div', 'mb-3 inline-flex rounded-xl bg-slate-900/5 p-0.5 text-sm');
+  [['day', 'Day wise'], ['week', 'Week wise']].forEach(([m, l]) => { const b = h('button', 'rounded-lg px-3 py-1 font-semibold transition ' + (ui.cmpMode === m ? 'bg-indigo-600 text-white' : 'text-slate-700'), l); b.type = 'button'; b.setAttribute('aria-pressed', ui.cmpMode === m); b.onclick = () => { ui.cmpMode = m; renderCompare(visible()); }; tg.appendChild(b); });
+  box.appendChild(tg);
+  if (ui.cmpMode === 'week') { renderWeekPick(box); return; }
   const keys = Object.keys(SNAP).sort(), has = new Set(keys); if (!ui.cal) ui.cal = RAW.meta.date.slice(0, 7);
   const [Y, M] = ui.cal.split('-').map(Number), first = '2020-01', last = RAW.meta.date.slice(0, 7);
   const wrap = h('div', 'flex flex-wrap items-start gap-5'), cal = h('div', 'w-72 rounded-2xl border border-slate-900/10 bg-white p-3 shadow-sm');
@@ -632,16 +661,16 @@ function renderCal() {
 function renderCompare(list) {
   renderCal();
   const out = $('cmpOut'); out.textContent = '';
-  const sel = [...ui.dates].sort();
-  EX.cmp = () => [['Select two or more dates first']];
-  if (sel.length < 2) { out.appendChild(h('p', 'text-sm text-slate-500', 'Pick two or more dates to compare handling time and breaches side by side.')); return; }
+  const sel = cmpSel(), wk = ui.cmpMode === 'week';
+  EX.cmp = () => [['Select a ' + (wk ? 'week' : 'date') + ' first']];
+  if (sel.length < 1) { out.appendChild(h('p', 'text-sm text-slate-500', 'Pick one or more ' + (wk ? 'weeks' : 'dates') + '. Pick two or more to compare them side by side.')); return; }
   const names = new Set(list.map((t) => t.asm));
-  const per = sel.map((k) => ({ k, teams: SNAP[k] ? SNAP[k].teams.filter((t) => names.has(t.asm)) : [] }));
+  const per = sel.map((k) => { const sn = snapOf(k); return { k, sn, teams: sn ? sn.teams.filter((t) => names.has(t.asm)) : [] }; });
   const stats = per.map((p) => dayStats(p.teams)); const tot = stats.map((x) => (x.n ? x.cb + x.nc : null));
   const top = h('div', 'grid gap-3 sm:grid-cols-2 lg:grid-cols-' + Math.min(4, sel.length));
   per.forEach((p, i) => {
     const st = stats[i], c = h('div', 'rise rounded-xl border border-slate-900/10 bg-white p-3'); c.style.animationDelay = i * 50 + 'ms';
-    c.appendChild(h('div', 'text-sm font-bold text-indigo-700', lab(p.k))); c.appendChild(h('div', 'mb-2 text-[11px] text-slate-500', SNAP[p.k] ? SNAP[p.k].run : 'No data'));
+    c.appendChild(h('div', 'text-sm font-bold text-indigo-700', cmpLab(p.k))); c.appendChild(h('div', 'mb-2 text-[11px] text-slate-500', p.sn ? p.sn.run : 'No data'));
     if (!st.n) { c.appendChild(h('p', 'py-6 text-sm text-slate-400', 'No data for this day yet. It fills in once a run lands, or upload a file.')); top.appendChild(c); return; }
     c.appendChild(h('div', 'text-2xl font-bold tabular-nums ' + (st.avg == null ? '' : BAND[band(st.avg, st.K)].txt), st.avg == null ? '—' : hm(st.avg)));
     c.appendChild(h('div', 'mb-2 text-[11px] text-slate-500', 'avg handling · ' + st.n + ' RMs'));
@@ -652,10 +681,10 @@ function renderCompare(list) {
   });
   out.appendChild(top);
   const find0 = (p, a) => p.teams.find((t) => t.asm === a);
-  EX.cmp = () => [['Team'].concat(...per.map((p) => [lab(p.k) + ' handling (hrs)', lab(p.k) + ' breaches']))].concat(list.slice().sort((a, b) => a.asm.localeCompare(b.asm)).map((t0) => [t0.asm].concat(...per.map((p) => { const t = find0(p, t0.asm); return [t ? Math.round(t.avg * 100) / 100 : '', t ? t.now : '']; }))));
+  EX.cmp = () => [['Team'].concat(...per.map((p) => [cmpLab(p.k) + ' handling (hrs)', cmpLab(p.k) + ' breaches']))].concat(list.slice().sort((a, b) => a.asm.localeCompare(b.asm)).map((t0) => [t0.asm].concat(...per.map((p) => { const t = find0(p, t0.asm); return [t ? Math.round(t.avg * 100) / 100 : '', t ? t.now : '']; }))));
   const wrap = h('div', 'mt-4 overflow-x-auto'); const tb = h('table', 'w-full min-w-[32rem] text-xs');
   const h1 = h('tr', 'text-left text-slate-500'); h1.appendChild(h('th', 'py-2 font-medium', 'Team'));
-  per.forEach((p) => { const th = h('th', 'py-2 text-right font-semibold text-indigo-700', lab(p.k)); th.colSpan = 2; h1.appendChild(th); }); h1.appendChild(h('th', 'py-2 text-right font-medium', 'Change')); tb.appendChild(h1);
+  per.forEach((p) => { const th = h('th', 'py-2 text-right font-semibold text-indigo-700', cmpLab(p.k)); th.colSpan = 2; h1.appendChild(th); }); h1.appendChild(h('th', 'py-2 text-right font-medium', 'Change')); tb.appendChild(h1);
   const h2 = h('tr', 'border-b border-slate-900/10 text-[10px] uppercase tracking-wider text-slate-400'); h2.appendChild(h('th')); per.forEach(() => { h2.appendChild(h('th', 'pb-1 text-right font-medium', 'Handling')); h2.appendChild(h('th', 'pb-1 text-right font-medium', 'Breaches')); }); h2.appendChild(h('th', 'pb-1 text-right font-medium', 'First → last')); tb.appendChild(h2);
   const find = (p, a) => p.teams.find((t) => t.asm === a);
   list.slice().sort((a, b) => a.asm.localeCompare(b.asm)).forEach((t0) => {
@@ -663,7 +692,7 @@ function renderCompare(list) {
     tr.appendChild(h('td', 'py-2 font-semibold text-indigo-700', (open ? '▾ ' : '▸ ') + t0.asm));
     const vals = per.map((p) => find(p, t0.asm));
     vals.forEach((t, j) => { tr.appendChild(h('td', 'py-2 text-right font-semibold tabular-nums ' + (t ? BAND[t.avgBand].txt : 'text-slate-400'), t ? hm(t.avg) : '—')); tr.appendChild(h('td', 'py-2 text-right font-semibold tabular-nums ' + (t ? (j && vals[j - 1] ? chgTxt(t.now, vals[j - 1].now) : 'text-slate-800') : 'text-slate-400'), t ? t.now : '—')); });
-    const f = vals[0], l = vals[vals.length - 1], d = h('td', 'py-2 text-right'); if (f && l) { d.appendChild(delta(l.avg, f.avg, true, (x) => hm(x))); d.appendChild(document.createTextNode(' · ')); d.appendChild(delta(l.now, f.now, false, (x) => x)); } else d.textContent = '—'; tr.appendChild(d); tb.appendChild(tr);
+    const f = vals[0], l = vals[vals.length - 1], d = h('td', 'py-2 text-right'); if (f && l && vals.length > 1) { d.appendChild(delta(l.avg, f.avg, true, (x) => hm(x))); d.appendChild(document.createTextNode(' · ')); d.appendChild(delta(l.now, f.now, false, (x) => x)); } else d.textContent = '—'; tr.appendChild(d); tb.appendChild(tr);
     if (open) {
       const rn = [...new Set(vals.flatMap((t) => (t ? t.rms.map((r) => r.rm) : [])))].sort();
       rn.forEach((n) => {
@@ -728,22 +757,22 @@ function openHour(list, i) {
 function renderTrend(list) {
   const TB = $('trendB'), TP = $('trendP'), tm = DATA.meta.trend; TB.textContent = ''; TP.textContent = '';
   const rows = tm ? list.filter((t) => t.trend).map((t) => ({ t, ...t.trend })) : [];
-  $('trendBSub').textContent = tm ? tm.latest[0] + ' to ' + tm.latest[1] + ' vs ' + tm.previous[0] + ' to ' + tm.previous[1] + '. Change below 0 = fewer breaches (improved). All four types.' : '';
-  if (!rows.length) { const m = h('tr'); m.appendChild(h('td', 'py-6 text-center text-sm text-slate-400', DATA.meta.week || (ui.date && ui.date !== RAW.meta.date) ? 'This table needs two runs on the same day, so it shows for the latest day only.' : 'Shows from the second run of the day.')); TB.appendChild(m); const m2 = h('tr'); m2.appendChild(h('td', 'py-6 text-center text-sm text-slate-400', 'Shows from the second run of the day.')); TP.appendChild(m2); EX.trendb = () => [['No data']]; EX.trendp = () => [['No data']]; return; }
-  const B = rows.map((x) => ({ ...x, d: x.b_latest - x.b_prev })).sort((a, b) => b.d - a.d || a.t.asm.localeCompare(b.t.asm));
+  $('trendBSub').textContent = tm ? tm.latest[0] + ' to ' + tm.latest[1] + (tm.previous ? ' vs ' + tm.previous[0] + ' to ' + tm.previous[1] + '. Change below 0 = fewer breaches (improved).' : '. No earlier run that day, so the previous window shows a dash.') + ' All four types.' : '';
+  if (!rows.length) { const m = h('tr'); m.appendChild(h('td', 'py-6 text-center text-sm text-slate-400', DATA.meta.week ? 'Not available in the week view. Pick a day.' : 'No run data for this day.')); TB.appendChild(m); const m2 = h('tr'); m2.appendChild(h('td', 'py-6 text-center text-sm text-slate-400', DATA.meta.week ? 'Not available in the week view. Pick a day.' : 'No run data for this day.')); TP.appendChild(m2); EX.trendb = () => [['No data']]; EX.trendp = () => [['No data']]; return; }
+  const B = rows.map((x) => ({ ...x, d: x.b_prev == null ? null : x.b_latest - x.b_prev })).sort((a, b) => (b.d == null ? -1e9 : b.d) - (a.d == null ? -1e9 : a.d) || b.b_latest - a.b_latest || a.t.asm.localeCompare(b.t.asm));
   const hb = h('tr', 'bg-slate-900/[.06] text-left'); ['ASM', 'Previous window', 'Latest window', 'Change'].forEach((x, i) => hb.appendChild(h('th', 'px-2 py-2 font-semibold text-slate-800' + (i ? ' text-center' : ''), x))); TB.appendChild(hb);
   const chip = (d, good) => { const c = d === 0 ? 'bg-amber-100 text-amber-800' : (good ? d > 0 : d < 0) ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'; return h('span', 'inline-block min-w-[2.5rem] rounded-full px-2.5 py-0.5 text-center font-bold tabular-nums ' + c, (d > 0 ? '+' : '') + d); };
-  B.forEach((x) => { const tr = h('tr', 'border-t border-slate-900/5'), n = h('td', 'px-2 py-1.5'); n.appendChild(mark(x.t.asm, 'rounded-md bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold text-white')); tr.appendChild(n); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.b_prev)); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.b_latest)); const c = h('td', 'px-2 py-1.5 text-center'); c.appendChild(chip(x.d, false)); tr.appendChild(c); TB.appendChild(tr); });
-  EX.trendb = () => [['ASM', 'Previous window', 'Latest window', 'Change']].concat(B.map((x) => [x.t.asm, x.b_prev, x.b_latest, x.d]));
-  const P = rows.filter((x) => x.p_early != null).map((x) => ({ ...x, d: Math.round((x.p_since - x.p_early) * 100) / 100 || 0 })).sort((a, b) => a.d - b.d);
+  B.forEach((x) => { const tr = h('tr', 'border-t border-slate-900/5'), n = h('td', 'px-2 py-1.5'); n.appendChild(mark(x.t.asm, 'rounded-md bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold text-white')); tr.appendChild(n); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.b_prev == null ? '–' : x.b_prev)); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.b_latest)); const c = h('td', 'px-2 py-1.5 text-center'); if (x.d == null) c.appendChild(h('span', 'text-slate-400', '–')); else c.appendChild(chip(x.d, false)); tr.appendChild(c); TB.appendChild(tr); });
+  EX.trendb = () => [['ASM', 'Previous window', 'Latest window', 'Change']].concat(B.map((x) => [x.t.asm, x.b_prev == null ? '' : x.b_prev, x.b_latest, x.d == null ? '' : x.d]));
+  const P = rows.filter((x) => x.p_since != null).map((x) => ({ ...x, d: x.p_early == null ? null : Math.round((x.p_since - x.p_early) * 100) / 100 || 0 })).sort((a, b) => (a.d == null ? 1e9 : a.d) - (b.d == null ? 1e9 : b.d) || a.p_since - b.p_since);
   const hp = h('tr', 'bg-slate-900/[.06] text-left'); ['Manager', 'Earlier pace', 'Pace since', 'Change', 'Status'].forEach((x, i) => hp.appendChild(h('th', 'px-2 py-2 font-semibold text-slate-800' + (i ? ' text-center' : ''), x))); TP.appendChild(hp);
   const st = (d) => (d >= -0.1 ? ['G', 'Improved', '▲'] : d >= -0.3 ? ['Y', 'Slowed', '▼'] : ['R', 'Dropped', '▼']);
   const PL = { G: 'bg-emerald-100 text-emerald-800', Y: 'bg-amber-100 text-amber-800', R: 'bg-rose-100 text-rose-800' }, TX = { G: 'text-emerald-700', Y: 'text-amber-700', R: 'text-rose-700' };
-  P.forEach((x) => { const [bd, word, ar] = st(x.d), tr = h('tr', 'border-t border-slate-900/5'), n = h('td', 'px-2 py-1.5'); n.appendChild(mark(x.t.asm, 'rounded-md bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold text-white')); tr.appendChild(n);
-    tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.p_early.toFixed(2))); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.p_since.toFixed(2)));
-    const c = h('td', 'px-2 py-1.5 text-center'); c.appendChild(h('span', 'inline-block rounded-full px-2.5 py-0.5 font-bold tabular-nums ' + PL[bd], (x.d > 0 ? '+' : '') + x.d.toFixed(2))); tr.appendChild(c);
-    tr.appendChild(h('td', 'px-2 py-1.5 text-center font-semibold ' + TX[bd], ar + ' ' + word)); TP.appendChild(tr); });
-  EX.trendp = () => [['Manager', 'Earlier pace', 'Pace since previous run', 'Change', 'Status']].concat(P.map((x) => [x.t.asm, x.p_early, x.p_since, Math.round(x.d * 100) / 100, st(x.d)[1]]));
+  P.forEach((x) => { const [bd, word, ar] = x.d == null ? ['', '', ''] : st(x.d), tr = h('tr', 'border-t border-slate-900/5'), n = h('td', 'px-2 py-1.5'); n.appendChild(mark(x.t.asm, 'rounded-md bg-indigo-600 px-1.5 py-0.5 text-[11px] font-bold text-white')); tr.appendChild(n);
+    tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.p_early == null ? '–' : x.p_early.toFixed(2))); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', x.p_since.toFixed(2)));
+    const c = h('td', 'px-2 py-1.5 text-center'); if (x.d == null) c.appendChild(h('span', 'text-slate-400', '–')); else c.appendChild(h('span', 'inline-block rounded-full px-2.5 py-0.5 font-bold tabular-nums ' + PL[bd], (x.d > 0 ? '+' : '') + x.d.toFixed(2))); tr.appendChild(c);
+    tr.appendChild(x.d == null ? h('td', 'px-2 py-1.5 text-center text-slate-400', '–') : h('td', 'px-2 py-1.5 text-center font-semibold ' + TX[bd], ar + ' ' + word)); TP.appendChild(tr); });
+  EX.trendp = () => [['Manager', 'Earlier pace', 'Pace since previous run', 'Change', 'Status']].concat(P.map((x) => [x.t.asm, x.p_early, x.p_since, x.d == null ? '' : Math.round(x.d * 100) / 100, x.d == null ? '' : st(x.d)[1]]));
 }
 function renderTables(list) {
   CUR = list;
@@ -855,7 +884,7 @@ function makeView() {
     const p = pt.get(t.asm), now = t.rms.reduce((x, r) => x + r.cb + r.nc, 0);
     return { ...t, cmp: null, dod: pd ? { label: 'Previous day, ' + lab(pd), breaches_now: now, breaches_prev: p ? p.rms.reduce((x, r) => x + r.cb + r.nc, 0) : 0, avg_prev: p ? mean(p.rms.filter((r) => !r.nh).map((r) => r.hours)) : mean(t.rms.filter((r) => !r.nh).map((r) => r.hours)) } : null };
   });
-  return { sample: RAW.sample, meta: { ...base, label: lab(ui.date), date: ui.date, run: (snap && snap.run) || 'EOD', runs_today: 1 }, teams: out, history: RAW.history };
+  return { sample: RAW.sample, meta: { ...base, label: lab(ui.date), date: ui.date, run: (snap && snap.run) || 'EOD', runs_today: 1, trend: (snap && snap.trend) || null }, teams: out, history: RAW.history };
 }
 function setView() {
   DATA = makeView(); TEAMS = build(DATA); const m = DATA.meta;
