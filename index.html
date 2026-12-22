@@ -171,7 +171,7 @@ const BAND = {
   Y: { name: 'Yellow', dot: 'bg-amber-400', txt: 'text-amber-700', col: '#f59e0b' },
   R: { name: 'Red', dot: 'bg-rose-400', txt: 'text-rose-700', col: '#f43f5e' }
 };
-const band = (hrs, k) => (hrs >= 7.5 * k ? 'G' : hrs >= 7 * k ? 'Y' : 'R');
+const band = (hrs, k) => (hrs >= 7 * k ? 'G' : hrs >= 6.5 * k ? 'Y' : 'R');
 const STATUS = {
   Warning: { rank: 0, cls: 'border-rose-400/40 bg-rose-400/10 text-rose-700' },
   'Need Attention': { rank: 1, cls: 'border-amber-400/40 bg-amber-400/10 text-amber-700' },
@@ -372,7 +372,7 @@ function build(d) {
     const low = rms.slice().sort((a, b) => a.hours - b.hours);
     const lowRed = low.filter((r) => r.band === 'R');
     return { ...t, K, rms, allRms: all, avg, touches, now, prev, nowAll, prevAll, bDir, hDir, rate, avgBand, status, counts, byB, low, lowRed,
-      target: 7.5 * K, allBreach: rms.length > 0 && rms.filter((r) => r.b > 0).length >= rms.length, allLow: lowRed.length >= rms.length && rms.length > 0 };
+      target: 7 * K, allBreach: rms.length > 0 && rms.filter((r) => r.b > 0).length >= rms.length, allLow: lowRed.length >= rms.length && rms.length > 0 };
   });
 }
 
