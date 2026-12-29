@@ -346,7 +346,7 @@ async function onUpload(file) {
 }
 
 /* ---------- logo ---------- */
-const TEAM_NAMES = {"syam": "Prakruthi (Syam)", "venkatesh": "Garuda (Venkatesh)", "venkataramana": "Sahara (Venkataramana)", "sai prasanth": "Vajra (Sai Prasanth)", "akash": "Abhimanyu (Aakash)", "rajesh": "Varanasi (Rajesh V)", "saichand": "Himalayan (Saichand)", "chaithanya": "Indra (Chaitanya)", "ajay": "Chanakya (Ajay)", "rohith": "Aravali (Rohith)", "kiran": "Krishna (Kiran)", "pullarao": "Vindhya (Pulla Rao)", "swathi": "Agasthya (Swathi)", "sharath": "Kabini (Sharath)", "suresh": "Kauveri (Suresh)", "iyan": "Vaigai (Iyan)", "manikandan": "Nilgiri (Manikandan)"};
+const TEAM_NAMES = {"syam": "Prakruthi (Syam)", "venkatesh": "Garuda (Venkatesh)", "venkataramana": "Sahara (Venkataramana)", "sai prasanth": "Vajra (Sai Prasanth)", "akash": "Abhimanyu (Aakash)", "rajesh": "Varanasi (Rajesh V)", "saichand": "Himalayan (Saichand)", "chaithanya": "Indra (Chaitanya)", "ajay": "Chanakya (Ajay)", "rohith": "Aravali (Rohith)", "kiran": "Krishna (Kiran)", "sravani": "Vindhya (Sravani Sanam)", "sarvesh": "Arjuna (Sarvesh)", "chandra shekhar": "Rudra (Chandra Shekar)", "chandra shekar": "Rudra (Chandra Shekar)", "swathi": "Agasthya (Swathi)", "sharath": "Kabini (Sharath)", "suresh": "Kauveri (Suresh)", "iyan": "Vaigai (Iyan)", "manikandan": "Nilgiri (Manikandan)"};
 function teamLabel(a) { const k = String(a || '').toLowerCase(); const hit = Object.keys(TEAM_NAMES).find((n) => k.includes(n)); return hit ? TEAM_NAMES[hit] : a; }
 function initLogo() {}
 let RAW = null, DATA = null, TEAMS = [];
