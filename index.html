@@ -718,13 +718,13 @@ function detailRow(t, span, key) {
   td.appendChild(top);
   const tb = h('table', 'w-full min-w-[30rem] text-xs'), hd = h('tr', 'text-left text-slate-500');
   const wkv = key === 'handling';
-  (key === 'breaches' ? ['RM', 'Touches', 'Call Back', 'Not Connected', 'Trial Activated', 'Not Interested', 'Total'] : ['RM', 'Touches', 'Handling'].concat(wkv ? ['Total working hrs'] : [])).forEach((x, i) => hd.appendChild(h('th', 'py-1 font-medium' + (i ? ' text-center' : ''), x))); tb.appendChild(hd);
+  (key === 'breaches' ? ['RM', 'Touches', 'Not Connected', 'Call Back', 'Trial Activated', 'Not Interested', 'Total'] : ['RM', 'Touches', 'Handling'].concat(wkv ? ['Total working hrs'] : [])).forEach((x, i) => hd.appendChild(h('th', 'py-1 font-medium' + (i ? ' text-center' : ''), x))); tb.appendChild(hd);
   const tot = (r) => r.cb + r.nc + r.ta + r.ni;
   (key === 'breaches' ? t.allRms : t.rms).slice().sort((a, b) => (key === 'breaches' ? tot(b) - tot(a) || a.hours - b.hours : a.hours - b.hours || tot(b) - tot(a))).forEach((r) => {
     const rr = h('tr', 'border-t border-slate-900/5'), nm = mark(r.rm, 'py-1 text-slate-800', 'td'); if (r.unusual) nm.appendChild(h('span', 'ml-1.5 rounded bg-indigo-100 px-1 text-[10px] font-bold text-indigo-700', 'unusual'));
     const hc = h('td', 'py-1 text-center'); hc.appendChild(h('span', 'inline-block whitespace-nowrap rounded-full px-2 py-0.5 font-semibold tabular-nums ' + (r.nh ? 'bg-slate-200 text-slate-600' : PILLC[r.band]), r.nh ? 'no touches' : hm(r.hours)));
     rr.append(nm, h('td', 'py-1 text-center tabular-nums', r.touches));
-    if (key === 'breaches') rr.append(h('td', 'py-1 text-center tabular-nums', r.cb), h('td', 'py-1 text-center tabular-nums', r.nc), h('td', 'py-1 text-center tabular-nums', r.ta), h('td', 'py-1 text-center tabular-nums', r.ni), h('td', 'py-1 text-center font-semibold tabular-nums', tot(r)));
+    if (key === 'breaches') rr.append(h('td', 'py-1 text-center tabular-nums', r.nc), h('td', 'py-1 text-center tabular-nums', r.cb), h('td', 'py-1 text-center tabular-nums', r.ta), h('td', 'py-1 text-center tabular-nums', r.ni), h('td', 'py-1 text-center font-semibold tabular-nums', tot(r)));
     else { rr.append(hc); if (wkv) { const tc = h('td', 'py-1 text-center tabular-nums', r.nh ? '—' : hm(r.hsum != null ? r.hsum : r.hours)); if (!r.nh) tc.appendChild(h('span', 'font-semibold ' + BAND.G.txt, ' / ' + hm(7 * (r.dn != null ? r.dn : 1)))); rr.append(tc); } }
     tb.appendChild(rr);
   });
