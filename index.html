@@ -355,7 +355,7 @@ const ui = { states: new Set(), teams: new Set(), qs: [], sel: [], cmpMode: 'day
 function build(d) {
   return d.teams.map((t) => {
     const K = t.k || 1;
-    const all = t.rms.map((r) => ({ ...r, ta: r.ta || 0, ni: r.ni || 0, b: r.cb + r.nc, band: band(r.hours, K) })), rms = all.filter((r) => !r.nh);   // RMs with breaches but no touch report row count for breaches only
+    const all = t.rms.map((r) => ({ ...r, ta: r.ta || 0, ni: r.ni || 0, b: r.cb + r.nc, band: band(r.hours, K), apl: r.al ? r.at / r.al : null })), rms = all.filter((r) => !r.nh);   // RMs with breaches but no touch report row count for breaches only
     const avg = mean(rms.map((r) => r.hours));
     const touches = rms.reduce((s, r) => s + r.touches, 0);
     const now = all.reduce((s, r) => s + r.b, 0);
@@ -371,7 +371,7 @@ function build(d) {
     const byB = all.filter((r) => r.b > 0).sort((a, b) => b.b - a.b || a.rm.localeCompare(b.rm));
     const low = rms.slice().sort((a, b) => a.hours - b.hours);
     const lowRed = low.filter((r) => r.band === 'R');
-    return { ...t, K, rms, allRms: all, avg, touches, now, prev, nowAll, prevAll, bDir, hDir, rate, avgBand, status, counts, byB, low, lowRed,
+    return { ...t, apl: t.al ? t.at / t.al : null, K, rms, allRms: all, avg, touches, now, prev, nowAll, prevAll, bDir, hDir, rate, avgBand, status, counts, byB, low, lowRed,
       target: 7 * K, allBreach: rms.length > 0 && rms.filter((r) => r.b > 0).length >= rms.length, allLow: lowRed.length >= rms.length && rms.length > 0 };
   });
 }
@@ -714,16 +714,17 @@ function detailRow(t, span, key) {
   const top = h('div', 'mb-2 flex flex-wrap items-center gap-2 text-xs');
   top.appendChild(h('span', 'rounded-md bg-indigo-600 px-2 py-0.5 font-bold text-white', t.asm)); top.appendChild(h('span', 'text-slate-600', t.state + ' · ' + t.rms.length + ' RMs · ' + t.touches.toLocaleString('en-IN') + ' touches'));
   top.appendChild(h('span', 'rounded-full px-2 py-0.5 font-bold ' + PILLC[t.avgBand], 'Avg ' + hm(t.avg)));
-  if (key === 'handling') { const tb2 = h('span', 'rounded-full border border-slate-300 px-2 py-0.5 font-semibold text-slate-700', 'Total ' + hm(t.rms.reduce((x, r) => x + (r.hsum != null ? r.hsum : (r.ah != null ? r.ah : r.hours)), 0))); tb2.appendChild(h('span', BAND.G.txt, ' / ' + hm(t.rms.reduce((x, r) => x + (r.tsum != null ? r.tsum : 7 * (r.lf != null ? r.lf : 1)), 0)))); top.appendChild(tb2); } top.appendChild(h('span', 'rounded-full border px-2 py-0.5 font-semibold ' + STATUS[t.status].cls, t.status));
+  if (key === 'handling') { const tb2 = h('span', 'rounded-full border border-slate-300 px-2 py-0.5 font-semibold text-slate-700', 'Total ' + hm(t.rms.reduce((x, r) => x + (r.hsum != null ? r.hsum : (r.ah != null ? r.ah : r.hours)), 0))); tb2.appendChild(h('span', BAND.G.txt, ' / ' + hm(t.rms.reduce((x, r) => x + (r.tsum != null ? r.tsum : 7 * (r.lf != null ? r.lf : 1)), 0)))); top.appendChild(tb2); if (t.apl != null) top.appendChild(h('span', 'rounded-full border border-slate-300 px-2 py-0.5 font-semibold text-slate-700', 'Attempts per lead ' + t.apl.toFixed(2) + ' · ' + t.al.toLocaleString('en-IN') + ' leads')); } top.appendChild(h('span', 'rounded-full border px-2 py-0.5 font-semibold ' + STATUS[t.status].cls, t.status));
   td.appendChild(top);
   const tb = h('table', 'w-full min-w-[30rem] text-xs'), hd = h('tr', 'text-left text-slate-500');
   const wkv = key === 'handling';
-  (key === 'breaches' ? ['RM', 'Touches', 'Not Connected', 'Call Back', 'Trial Activated', 'Not Interested', 'Total'] : ['RM', 'Touches', 'Handling'].concat(wkv ? ['Total working hrs'] : [])).forEach((x, i) => hd.appendChild(h('th', 'py-1 font-medium' + (i ? ' text-center' : ''), x))); tb.appendChild(hd);
+  (key === 'breaches' ? ['RM', 'Touches', 'Not Connected', 'Call Back', 'Trial Activated', 'Not Interested', 'Total'] : ['RM', 'Touches'].concat(wkv ? ['Leads', 'Attempts per lead'] : [], ['Handling'], wkv ? ['Total working hrs'] : [])).forEach((x, i) => hd.appendChild(h('th', 'py-1 font-medium' + (i ? ' text-center' : ''), x))); tb.appendChild(hd);
   const tot = (r) => r.cb + r.nc + r.ta + r.ni;
   (key === 'breaches' ? t.allRms : t.rms).slice().sort((a, b) => (key === 'breaches' ? tot(b) - tot(a) || a.hours - b.hours : a.hours - b.hours || tot(b) - tot(a))).forEach((r) => {
     const rr = h('tr', 'border-t border-slate-900/5'), nm = mark(r.rm, 'py-1 text-slate-800', 'td'); if (r.unusual) nm.appendChild(h('span', 'ml-1.5 rounded bg-indigo-100 px-1 text-[10px] font-bold text-indigo-700', 'unusual')); if (r.lf != null) nm.appendChild(h('span', 'ml-1.5 rounded bg-sky-100 px-1 text-[10px] font-bold text-sky-700', 'half day'));
     const hc = h('td', 'py-1 text-center'); hc.appendChild(h('span', 'inline-block whitespace-nowrap rounded-full px-2 py-0.5 font-semibold tabular-nums ' + (r.nh ? 'bg-slate-200 text-slate-600' : PILLC[r.band]), r.nh ? 'no touches' : hm(r.ah != null ? r.ah : r.hours)));
     rr.append(nm, h('td', 'py-1 text-center tabular-nums', r.touches));
+    if (wkv) rr.append(h('td', 'py-1 text-center tabular-nums', r.al != null ? r.al : '—'), h('td', 'py-1 text-center font-semibold tabular-nums', r.apl != null ? r.apl.toFixed(2) : '—'));
     if (key === 'breaches') rr.append(h('td', 'py-1 text-center tabular-nums', r.nc), h('td', 'py-1 text-center tabular-nums', r.cb), h('td', 'py-1 text-center tabular-nums', r.ta), h('td', 'py-1 text-center tabular-nums', r.ni), h('td', 'py-1 text-center font-semibold tabular-nums', tot(r)));
     else { rr.append(hc); if (wkv) { const tc = h('td', 'py-1 text-center tabular-nums', r.nh ? '—' : hm(r.hsum != null ? r.hsum : (r.ah != null ? r.ah : r.hours))); if (!r.nh) tc.appendChild(h('span', 'font-semibold ' + BAND.G.txt, ' / ' + hm(r.tsum != null ? r.tsum : 7 * (r.lf != null ? r.lf : 1)))); rr.append(tc); } }
     tb.appendChild(rr);
@@ -801,15 +802,17 @@ function renderTables(list) {
   ['n', 'nc', 'cb', 'ta', 'ni', 'tot'].forEach((k) => ar.appendChild(h('td', 'px-2 py-2 text-center tabular-nums', Math.round(av(k) * 10) / 10))); T.appendChild(ar);
   EX.asm = () => [['ASM', 'RMs with Breaches', 'Not Connected', 'Call Back', 'Trial Activated', 'Not Interested', 'Total']].concat(A.map((x) => [x.asm, x.n, x.nc, x.cb, x.ta, x.ni, x.tot]));
   const M = list.map((t) => ({ t, tot: t.rms.reduce((x, r) => x + (r.hsum != null ? r.hsum : (r.ah != null ? r.ah : r.hours)), 0), tgt: t.rms.reduce((x, r) => x + (r.tsum != null ? r.tsum : 7 * (r.lf != null ? r.lf : 1)), 0) })).sort((a, b) => a.t.avg - b.t.avg), MT = $('mgrTable'); MT.textContent = '';
-  const mh = h('tr', 'bg-slate-900/[.06] text-left'); ['Manager', 'RMs', 'Touches', 'Avg handling per RM (hrs)', 'Total working hrs'].forEach((x, i) => mh.appendChild(h('th', 'px-2 py-2 font-semibold text-slate-800' + (i ? ' text-center' : ''), x))); MT.appendChild(mh);
+  const mh = h('tr', 'bg-slate-900/[.06] text-left'); ['Manager', 'RMs', 'Touches', 'Avg handling per RM (hrs)', 'Total working hrs', 'Attempts per lead'].forEach((x, i) => mh.appendChild(h('th', 'px-2 py-2 font-semibold text-slate-800' + (i ? ' text-center' : ''), x))); MT.appendChild(mh);
   const PILL = { G: 'bg-emerald-100 text-emerald-800', Y: 'bg-amber-100 text-amber-800', R: 'bg-rose-100 text-rose-800' };
   M.forEach(({ t, tot, tgt }) => {
     const open = ui.mgrOpen.has(t.asm), tr = h('tr', 'cursor-pointer border-t border-slate-900/5 hover:bg-indigo-50'); tr.title = 'Click to see the full team'; tr.onclick = () => { open ? ui.mgrOpen.delete(t.asm) : ui.mgrOpen.add(t.asm); renderTables(CUR); };
     const mn = h('td', 'px-2 py-1.5 font-semibold text-indigo-700'); mn.appendChild(h('span', 'mr-1 text-slate-400', open ? '▾' : '▸')); mn.appendChild(mark(t.asm, '')); tr.appendChild(mn); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', t.rms.length)); tr.appendChild(h('td', 'px-2 py-1.5 text-center tabular-nums', t.touches.toLocaleString('en-IN')));
     const c = h('td', 'px-2 py-1.5 text-center'); c.appendChild(h('span', 'inline-block rounded-full px-2.5 py-0.5 font-bold tabular-nums ' + PILL[t.avgBand], (Math.round(t.avg * 100) / 100).toFixed(2))); tr.appendChild(c);
-    const tc = h('td', 'px-2 py-1.5 text-center tabular-nums', hm(tot)); tc.appendChild(h('span', 'font-semibold ' + BAND.G.txt, ' / ' + hm(tgt))); tipOn(tc, () => hm(tot) + ' worked of ' + hm(tgt) + ' (' + t.rms.length + ' RMs x 7h' + (t.rms.some((r) => r.dn != null) ? ' x days worked so far' : '') + ')'); tr.appendChild(tc); MT.appendChild(tr); if (open) MT.appendChild(detailRow(t, 5, 'handling'));
+    const tc = h('td', 'px-2 py-1.5 text-center tabular-nums', hm(tot)); tc.appendChild(h('span', 'font-semibold ' + BAND.G.txt, ' / ' + hm(tgt))); tipOn(tc, () => hm(tot) + ' worked of ' + hm(tgt) + ' (' + t.rms.length + ' RMs x 7h' + (t.rms.some((r) => r.dn != null) ? ' x days worked so far' : '') + ')'); tr.appendChild(tc);
+    const ac = h('td', 'px-2 py-1.5 text-center'); if (t.apl != null) { ac.appendChild(h('span', 'inline-block rounded-full bg-slate-100 px-2.5 py-0.5 font-bold tabular-nums text-slate-800', t.apl.toFixed(2))); ac.appendChild(h('div', 'text-[11px] text-slate-500', t.al.toLocaleString('en-IN') + ' leads')); tipOn(ac, () => t.at.toLocaleString('en-IN') + ' touches on ' + t.al.toLocaleString('en-IN') + ' different leads'); } else ac.textContent = '—'; tr.appendChild(ac);
+    MT.appendChild(tr); if (open) MT.appendChild(detailRow(t, 6, 'handling'));
   });
-  EX.mgr = () => [['Manager', 'RMs', 'Touches', 'Avg handling per RM (hrs)', 'Total working hrs', 'Target hrs']].concat(M.map(({ t, tot, tgt }) => [t.asm, t.rms.length, t.touches, Math.round(t.avg * 100) / 100, Math.round(tot * 100) / 100, tgt]));
+  EX.mgr = () => [['Manager', 'RMs', 'Touches', 'Avg handling per RM (hrs)', 'Total working hrs', 'Target hrs', 'Leads', 'Attempts per lead']].concat(M.map(({ t, tot, tgt }) => [t.asm, t.rms.length, t.touches, Math.round(t.avg * 100) / 100, Math.round(tot * 100) / 100, tgt, t.al != null ? t.al : '', t.apl != null ? Math.round(t.apl * 100) / 100 : '']));
   const all = list.flatMap((t) => t.rms.map((r) => ({ ...r, asm: t.asm })));
   EX.low = () => [['RM', 'ASM', 'Handling hours']].concat(all.slice().sort((a, b) => a.hours - b.hours).map((r) => [r.rm, r.asm, Math.round(r.hours * 100) / 100]));
   EX.high = () => [['RM', 'ASM', 'Call Back', 'Not Connected', 'Total']].concat(all.filter((r) => r.b > 0).sort((a, b) => b.b - a.b).map((r) => [r.rm, r.asm, r.cb, r.nc, r.b]));
@@ -863,12 +866,13 @@ function weekAgg(mon) {
   if (days.length > 1 && days.includes(RAW.meta.date) && RAW.meta.run !== 'EOD') days = days.filter((d) => d !== RAW.meta.date);   // today's part-day would pull the average down
   if (!days.length) return null;
   const rm = new Map();
-  days.forEach((d) => (rawTeamsOn(d) || []).forEach((t) => t.rms.forEach((r) => {
-    let x = rm.get(r.rm); if (!x) { x = { rm: r.rm, touches: 0, hs: 0, as: 0, ls: 0, n: 0, cb: 0, nc: 0, ta: 0, ni: 0, unusual: false }; rm.set(r.rm, x); }
+  const tla = new Map();
+  days.forEach((d) => (rawTeamsOn(d) || []).forEach((t) => { const q = tla.get(t.asm) || { at: 0, al: 0 }; q.at += t.at || 0; q.al += t.al || 0; tla.set(t.asm, q); t.rms.forEach((r) => {
+    let x = rm.get(r.rm); if (!x) { x = { rm: r.rm, touches: 0, hs: 0, as: 0, ls: 0, n: 0, cb: 0, nc: 0, ta: 0, ni: 0, at: 0, al: 0, unusual: false }; rm.set(r.rm, x); } x.at += r.at || 0; x.al += r.al || 0;
     x.touches += r.touches || 0; if (!r.nh) { x.hs += r.hours; x.as += (r.ah != null ? r.ah : r.hours); x.ls += (r.lf != null ? r.lf : 1); x.n++; } x.cb += r.cb || 0; x.nc += r.nc || 0; x.ta += r.ta || 0; x.ni += r.ni || 0; x.unusual = x.unusual || !!r.unusual; x.asm = t.asm; x.state = t.state;
-  })));
+  }); }));
   const teams = new Map();
-  rm.forEach((x) => { let t = teams.get(x.asm); if (!t) { t = { asm: x.asm, state: x.state, k: 1, rms: [] }; teams.set(x.asm, t); } t.rms.push({ rm: x.rm, touches: x.touches, hours: x.n ? x.hs / x.n : 0, hsum: x.as, tsum: 7 * x.ls, dn: x.n, nh: x.n ? 0 : 1, cb: x.cb, nc: x.nc, ta: x.ta, ni: x.ni, unusual: x.unusual }); });
+  rm.forEach((x) => { let t = teams.get(x.asm); if (!t) { const q = tla.get(x.asm) || { at: 0, al: 0 }; t = { asm: x.asm, state: x.state, k: 1, at: q.at, al: q.al, rms: [] }; teams.set(x.asm, t); } t.rms.push({ rm: x.rm, touches: x.touches, hours: x.n ? x.hs / x.n : 0, hsum: x.as, tsum: 7 * x.ls, dn: x.n, nh: x.n ? 0 : 1, at: x.at, al: x.al, cb: x.cb, nc: x.nc, ta: x.ta, ni: x.ni, unusual: x.unusual }); });
   return { days, teams: [...teams.values()] };
 }
 function makeView() {
